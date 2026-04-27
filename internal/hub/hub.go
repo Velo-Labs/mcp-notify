@@ -311,20 +311,23 @@ func (h *Hub) nudge() bool {
 	h.mu.Unlock()
 
 	go func() {
-		full := msg + "\r"
-		written := 0
+		// Use bracketed paste so Claude's TUI treats it as a single paste event,
+		// bypassing per-character input filters that garble char-by-char delivery.
+		paste := "\x1b[200~" + msg + "\x1b[201~"
 		start := time.Now()
-		for _, c := range []byte(full) {
-			n, err := writer.Write([]byte{c})
-			if err != nil {
-				log.Printf("[LOG] nudge: WRITE ERROR after %d/%d bytes: %v", written, len(full), err)
-				return
-			}
-			written += n
-			time.Sleep(5 * time.Millisecond)
+		n, err := writer.Write([]byte(paste))
+		if err != nil {
+			log.Printf("[LOG] nudge: WRITE ERROR after %d/%d bytes: %v", n, len(paste), err)
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+		_, err = writer.Write([]byte("\r"))
+		if err != nil {
+			log.Printf("[LOG] nudge: ENTER WRITE ERROR: %v", err)
+			return
 		}
 		elapsed := time.Since(start)
-		log.Printf("[LOG] nudge: COMPLETE — wrote %d bytes in %v", written, elapsed)
+		log.Printf("[LOG] nudge: COMPLETE — wrote %d bytes in %v", n+1, elapsed)
 	}()
 	return true
 }
